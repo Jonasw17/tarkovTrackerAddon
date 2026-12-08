@@ -1,0 +1,6 @@
+token.txt
+stash.json
+stash.json.tmp
+cache/
+.env
+.idea/

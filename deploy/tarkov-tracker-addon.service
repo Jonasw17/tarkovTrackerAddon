@@ -1,0 +1,29 @@
+# systemd service for tarkovTrackerAddon, running as the 'tarkov' user.
+# Install:  sudo cp deploy/tarkov-tracker-addon.service /etc/systemd/system/
+#           sudo systemctl daemon-reload && sudo systemctl enable --now tarkov-tracker-addon
+[Unit]
+Description=tarkovTrackerAddon (TarkovTracker raid briefing + hideout counts)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=tarkov
+Group=tarkov
+WorkingDirectory=/home/tarkov/tarkovTrackerAddon
+# HOST, PORT, RB_PASSWORD live here (see .env.example)
+EnvironmentFile=-/home/tarkov/tarkovTrackerAddon/.env
+# If node lives elsewhere (e.g. nvm), put the output of `which node` here
+ExecStart=/usr/bin/node server.js
+Restart=on-failure
+RestartSec=5
+
+# Hardening: it only needs to write its own folder (stash.json, cache/)
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/tarkov/tarkovTrackerAddon
+
+[Install]
+WantedBy=multi-user.target
