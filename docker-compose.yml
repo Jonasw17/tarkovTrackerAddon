@@ -1,7 +1,11 @@
 # Portainer: Stacks -> Add stack -> Repository
 #   Repository URL:  https://github.com/Jonasw17/tarkovTrackerAddon
 #   Compose path:    docker-compose.yml
-#   Environment variables: TT_TOKEN, RB_PASSWORD (and optionally PORT)
+#   Environment variables: see README ("Settings"). The important ones:
+#     shared with friends:  INVITE_CODE, TRUST_PROXY=true, BIND_ADDRESS=127.0.0.1
+#     just you:             TT_TOKEN (and RB_PASSWORD)
+# This file builds the image from the repo. To use the ready-made image instead,
+# see docker-compose.image.yml.
 services:
   tarkov-tracker-addon:
     build: .
@@ -9,10 +13,15 @@ services:
     container_name: tarkov-tracker-addon
     restart: unless-stopped
     ports:
-      - "${PORT:-7777}:7777"
+      # BIND_ADDRESS=127.0.0.1 keeps it off your LAN when nginx on this host is the way in
+      - "${BIND_ADDRESS:-0.0.0.0}:${PORT:-7777}:7777"
     environment:
-      TT_TOKEN: ${TT_TOKEN:?set TT_TOKEN to your PVP_ token}
+      TT_TOKEN: ${TT_TOKEN:-}
       RB_PASSWORD: ${RB_PASSWORD:-}
+      INVITE_CODE: ${INVITE_CODE:-}
+      MAX_USERS: ${MAX_USERS:-50}
+      REQUIRE_READ_ONLY: ${REQUIRE_READ_ONLY:-false}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
     volumes:
       - tarkov-data:/data
 

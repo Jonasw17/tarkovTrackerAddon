@@ -6,7 +6,7 @@ ENV NODE_ENV=production \
     DATA_DIR=/data
 
 WORKDIR /app
-COPY server.js index.html ./
+COPY server.js index.html app.js ./
 
 # /data holds stash.json and the game-data cache; owned by the unprivileged 'node' user
 RUN mkdir -p /data && chown node:node /data

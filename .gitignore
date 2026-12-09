@@ -1,6 +1,8 @@
 token.txt
-stash.json
-stash.json.tmp
-cache/
 .env
+stash.json
+*.tmp
+users/
+secret.key
+cache/
 .idea/
