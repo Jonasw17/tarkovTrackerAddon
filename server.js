@@ -305,7 +305,27 @@ function loadStash(file) {
     return { ...s, items: s.items || {}, seenBuilt: s.seenBuilt || null, events: s.events || [], updatedAt: s.updatedAt || 0 };
   } catch { return { items: {}, seenBuilt: null, events: [], updatedAt: 0 }; }
 }
+// Before the first change of each day, keep a copy of the counts in backups/
+// (last 14 days per player), so a mistake can always be undone by hand.
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const BACKUP_DAYS = 14;
+const backupsOf = base => {
+  try { return fs.readdirSync(BACKUP_DIR).filter(f => f.startsWith(base + '-') && /-d{4}-dd-dd.json$/.test(f)).sort(); }
+  catch { return []; }
+};
+function dailyBackup(file) {
+  try {
+    if (!fs.existsSync(file)) return;
+    const base = path.basename(file, '.json');
+    const dest = path.join(BACKUP_DIR, `${base}-${new Date().toISOString().slice(0, 10)}.json`);
+    if (fs.existsSync(dest)) return;
+    fs.mkdirSync(BACKUP_DIR, { recursive: true });
+    fs.copyFileSync(file, dest);
+    for (const f of backupsOf(base).slice(0, -BACKUP_DAYS)) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
+  } catch (e) { console.error('backup failed:', e.message); }
+}
 function saveStash(file, s) {
+  dailyBackup(file);
   s.updatedAt = Date.now();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file + '.tmp', JSON.stringify(s, null, 1));
@@ -463,8 +483,15 @@ async function login(req, res, body) {
       if (!code || !INVITES.some(i => sameSecret(i, code))) throw fail(403, 'Wrong invite code.');
     }
     if (userCount() >= MAX_USERS) throw httpError(403, 'This server is full. Ask the host to raise MAX_USERS.');
-    saveStash(ctx.file, { owner: info.owner, mode, createdAt: Date.now(), items: {}, seenBuilt: null, events: [] });
-    console.log(`new player: ${ctx.key}`);
+    // The host's counts from single-player mode carry over to their account automatically:
+    // single-player mode records which TarkovTracker account stash.json belongs to.
+    const legacyFile = path.join(DATA_DIR, 'stash.json');
+    const legacy = loadStash(legacyFile);
+    const adopt = legacy.owner === info.owner && legacy.mode === mode && !legacy.migratedTo;
+    saveStash(ctx.file, { owner: info.owner, mode, createdAt: Date.now(),
+      items: adopt ? legacy.items : {}, seenBuilt: adopt ? legacy.seenBuilt : null, events: adopt ? legacy.events : [] });
+    if (adopt) { legacy.migratedTo = ctx.key; saveStash(legacyFile, legacy); }
+    console.log(`new player: ${ctx.key}${adopt ? ` (took over ${Object.keys(legacy.items).length} counts from single-player mode)` : ''}`);
   }
   sessions.set(hmac(token), { owner: info.owner, mode, write, at: Date.now() });
   setCookie(req, res, token, 400 * 24 * 3600);
@@ -647,6 +674,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/account/delete' && req.method === 'POST') {
       if (!MULTI) throw httpError(400, 'Nothing to delete in single-player mode.');
       fs.rmSync(ctx.file, { force: true });
+      for (const f of backupsOf(ctx.key)) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
       progs.delete(ctx.key);
       for (const [h, s] of sessions) if (userKey(s.mode, s.owner) === ctx.key) sessions.delete(h);
       setCookie(req, res, '', 0);
@@ -683,7 +711,13 @@ server.listen(PORT, HOST, async () => {
     try {
       const info = await tokenInfo(SINGLE_TOKEN);
       if (!info) console.log('  ! TarkovTracker rejected TT_TOKEN.');
-      else if ((singleWrite = info.permissions.includes('WP'))) {
+      else {
+        // remember whose counts these are, so switching to shared mode can hand them over
+        const file = path.join(DATA_DIR, 'stash.json');
+        const st = loadStash(file);
+        if (st.owner !== info.owner || st.mode !== mode) { st.owner = info.owner; st.mode = mode; saveStash(file, st); }
+      }
+      if (info && (singleWrite = info.permissions.includes('WP'))) {
         console.log('  ! This token can also change your TarkovTracker progress. This app only reads, so a read-only token is safer.');
       }
     } catch (e) { console.log('  (could not check token permissions:', e.message + ')'); }

@@ -1,5 +1,7 @@
 # Builds the Docker image and publishes it to GitHub's container registry as
 # ghcr.io/jonasw17/tarkovtrackeraddon (tags: latest, the commit, and vX.Y.Z for version tags).
+# Afterwards it moves the `deploy` branch to the commit it just built. Point Portainer's
+# GitOps updates at refs/heads/deploy: it then only redeploys once the new image exists.
 name: Docker image
 
 on:
@@ -9,14 +11,20 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write   # to move the deploy branch
   packages: write
+
+concurrency:
+  group: docker-image
+  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - run: node --check server.js && node --check app.js
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -42,3 +50,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      - name: Move the deploy branch to this commit
+        if: github.ref == 'refs/heads/main'
+        run: git push --force origin HEAD:refs/heads/deploy

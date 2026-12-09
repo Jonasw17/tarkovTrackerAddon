@@ -54,13 +54,15 @@ If **nginx runs in Docker** too, `127.0.0.1` means the nginx container itself. E
 
 **5. Looking after it.**
 - Start, stop and restart it from Portainer like any other container. It comes back after a reboot unless you stopped it.
-- **Updating:** after a push, GitHub builds a new image (a few minutes; see the repo's Actions tab). Then **Pull and redeploy** the stack, with *Re-pull image* switched on.
+- **Updating automatically:** in the stack, set **Repository reference** to `refs/heads/deploy` and turn on **GitOps updates** (Polling, e.g. every 5m). After every push to `main`, GitHub builds the image and only then moves the `deploy` branch, so Portainer redeploys once the new image is ready. `pull_policy: always` makes the redeploy fetch it; Portainer's paid *Re-pull image* switch isn't needed.
+- **Updating by hand:** wait until the build on the repo's Actions tab is green, then **Pull and redeploy**.
+- **Your data is safe across updates:** it lives in the stack's volume (`<stack name>_tarkov-data`), not in the container. It's only lost if you delete the stack together with its volume, or rename the stack (that creates a new, empty volume). The app also keeps a copy of each player's counts per day for 14 days in `/data/backups`.
 - **Who has signed up:** `docker exec tarkov-tracker-addon ls /data/users` (one file per player and game mode; each file also holds the player's display name).
 - **Removing a player:** delete their file in `/data/users`. They're signed out and need an invite code again.
 - **Changing the invite code** only affects new sign-ups.
 - Players can download a backup of their counts, restore one, sign out, or delete their data from the `⋯` menu.
 
-**Moving your own counts from single-player mode:** before you switch, open the old page and use `⋯` → *Download a backup of my counts*. After switching, sign in and use *Restore counts from a backup*.
+**Moving your own counts from single-player mode:** run the current version in single-player mode once (it notes which TarkovTracker account the counts belong to), then switch to shared mode. The first time you sign in with a token from the same account and game mode, your counts are carried over automatically. A backup from `⋯` → *Download a backup of my counts* works too.
 
 ## Host your own copy
 
