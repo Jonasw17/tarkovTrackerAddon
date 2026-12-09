@@ -8,6 +8,7 @@
 //   HOST         address to bind (default 127.0.0.1; --lan means 0.0.0.0)
 //   RB_PASSWORD  if set, the page asks for this password (any username)
 //   TT_TOKEN     token instead of token.txt
+//   DATA_DIR     where token.txt, stash.json and cache/ live (default: next to server.js)
 
 const http = require('http');
 const fs = require('fs');
@@ -16,11 +17,12 @@ const os = require('os');
 const crypto = require('crypto');
 
 const ROOT = __dirname;
+const DATA_DIR = path.resolve(process.env.DATA_DIR || ROOT);
 const PORT = Number(process.env.PORT || 7777);
 const LAN = process.argv.includes('--lan');
 const HOST = process.env.HOST || (LAN ? '0.0.0.0' : '127.0.0.1');
 const PASSWORD = process.env.RB_PASSWORD || '';
-const CACHE_DIR = path.join(ROOT, 'cache');
+const CACHE_DIR = path.join(DATA_DIR, 'cache');
 const GAME_CACHE = path.join(CACHE_DIR, 'game.json');
 const GAME_MAX_AGE = 6 * 3600 * 1000; // refresh tarkov.dev data every 6h
 const PROGRESS_MIN_INTERVAL = 60 * 1000; // TarkovTracker asks for >= 60s polling
@@ -30,7 +32,7 @@ const API = 'https://api.tarkovtracker.org/progress';
 
 function readToken() {
   if (process.env.TT_TOKEN) return process.env.TT_TOKEN.trim();
-  const f = path.join(ROOT, 'token.txt');
+  const f = path.join(DATA_DIR, 'token.txt');
   if (fs.existsSync(f)) return fs.readFileSync(f, 'utf8').trim();
   return null;
 }
@@ -199,7 +201,7 @@ let prog = { data: null, etag: null, fetchedAt: 0, error: null, remaining: null 
 let progInflight = null;
 async function getProgress(force) {
   const token = readToken();
-  if (!token) throw Object.assign(new Error('No token. Put your PVP_ token in token.txt next to server.js.'), { status: 401 });
+  if (!token) throw Object.assign(new Error('No token. Set TT_TOKEN, or put your PVP_ token in token.txt.'), { status: 401 });
   if (!force && prog.data && Date.now() - prog.fetchedAt < PROGRESS_MIN_INTERVAL) return prog;
   if (prog.data && Date.now() - prog.fetchedAt < 15 * 1000) return prog; // hard floor even when forced
   if (progInflight) return progInflight;
@@ -228,7 +230,7 @@ async function getProgress(force) {
 // `have` = total in stash (what the game shows for a non-FIR requirement),
 // `fir`  = how many of those are found in raid (what it shows for a FIR requirement).
 
-const STASH_FILE = path.join(ROOT, 'stash.json');
+const STASH_FILE = path.join(DATA_DIR, 'stash.json');
 const CURRENCY = new Set(['5449016a4bdc2d6f028b456f', '5696686a4bdc2da3298b456a', '569668774bdc2da2298b4568']);
 
 function loadStash() {
@@ -324,6 +326,7 @@ function authorized(req) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/healthz') return send(res, 200, { ok: true });
   if (!authorized(req)) {
     res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Raid Briefing", charset="UTF-8"', 'Content-Type': 'text/plain' });
     return res.end('Password required');
@@ -355,6 +358,8 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(); process.exit(0); });
+
 server.listen(PORT, HOST, () => {
   console.log(`Raid Briefing running at http://localhost:${PORT}`);
   if (HOST !== '127.0.0.1' && HOST !== 'localhost') {
@@ -363,6 +368,6 @@ server.listen(PORT, HOST, () => {
     }
     if (!PASSWORD) console.log('  ! Reachable from other devices without a password. Set RB_PASSWORD to require one.');
   }
-  if (!readToken()) console.log('  ! No token found: create token.txt with your PVP_ token.');
+  if (!readToken()) console.log('  ! No token found: set TT_TOKEN or create token.txt with your PVP_ token.');
   getGame().catch(e => console.error('Could not load game data:', e.message));
 });

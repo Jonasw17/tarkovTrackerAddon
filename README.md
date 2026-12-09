@@ -11,49 +11,38 @@ Double-click `start.bat` (needs Node.js 18+). It opens http://localhost:7777.
 `start-phone.bat` also makes it reachable from your phone on the same Wi-Fi. On Linux or Mac, use `./start.sh` (add `--lan` to reach it from other devices).
 It doesn't need to run on the PC that has Tarkov.
 
-## Run it on a Linux server
-Needs Node.js 18 or newer (`node -v`). No `npm install` is needed, since there are no dependencies.
+## Run it in Docker / Portainer (recommended for a server)
+In Portainer: **Stacks → Add stack → Repository**
+- **Repository URL:** `https://github.com/Jonasw17/tarkovTrackerAddon`
+- **Repository reference:** `refs/heads/main`
+- **Compose path:** `docker-compose.yml`
+- **Environment variables:**
+  - `TT_TOKEN` = your `PVP_…` token (required)
+  - `RB_PASSWORD` = a password for the page (recommended; any username works)
+  - `PORT` = only if 7777 is taken on the server
 
-```sh
-# 1. a dedicated user, with the repo in its home folder
-sudo adduser --disabled-password --gecos "" tarkov
-sudo -iu tarkov
-git clone https://github.com/<you>/tarkovTrackerAddon.git
-cd tarkovTrackerAddon
+Deploy it, then open `http://<server-ip>:7777`. Start, stop and restart it from Portainer like any other container. It comes back on its own after a reboot unless you stopped it.
 
-# 2. your secrets (these never go to git)
-nano token.txt            # paste your PVP_ token
-chmod 600 token.txt
-cp .env.example .env
-nano .env                 # set RB_PASSWORD
-chmod 600 .env
-exit
+- **Your data** (stash counts and the game-data cache) lives in the `tarkov-data` volume, so it survives updates and redeploys. Deleting the stack's volume deletes your counts.
+- **Updating:** push changes to GitHub, then **Pull and redeploy** on the stack, or turn on the stack's automatic updates.
+- **Moving your counts from your PC:** copy `stash.json` to the server, then run:
+  ```sh
+  docker cp stash.json tarkov-tracker-addon:/data/stash.json
+  docker restart tarkov-tracker-addon
+  ```
+- Without Portainer, the same works with `TT_TOKEN=PVP_... RB_PASSWORD=... docker compose up -d --build`.
 
-# 3. run it as a service (starts on boot, restarts if it crashes)
-sudo cp /home/tarkov/tarkovTrackerAddon/deploy/tarkov-tracker-addon.service /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now tarkov-tracker-addon
-systemctl status tarkov-tracker-addon      # logs: journalctl -u tarkov-tracker-addon -f
-```
+## Run it on Linux without Docker
+Needs Node.js 18+. Put your token in `token.txt`, copy `.env.example` to `.env` and set `RB_PASSWORD`, then either run `./start.sh`, or install `deploy/tarkov-tracker-addon.service`. That service expects a `tarkov` user with the repo in `/home/tarkov/tarkovTrackerAddon`. Install it with `sudo cp deploy/tarkov-tracker-addon.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now tarkov-tracker-addon`.
 
-Then open `http://<server-ip>:7777` and enter the password (any username).
-
-**Updating:**
-```sh
-sudo -iu tarkov git -C tarkovTrackerAddon pull
-sudo systemctl restart tarkov-tracker-addon
-```
-
-**Good to know:**
+## Good to know
 - Keep it on your home network or behind a VPN like Tailscale. Don't forward the port to the internet. On plain `http` the password isn't encrypted on the way.
 - Desktop notifications only work on `localhost` or `https`, so they're off when you browse to the server's IP. The "Ready to build" banner still shows.
-- If `node` isn't at `/usr/bin/node` (e.g. you used nvm), change `ExecStart` in the service file to the output of `which node`.
-- If you copy `stash.json` over from your Windows PC, put it in the repo folder and run `sudo chown tarkov:tarkov` on it.
 
 ## Files
-- `token.txt`: your TarkovTracker PvP token. It's only sent to api.tarkovtracker.org. Ignored by git.
+- `token.txt`: your TarkovTracker PvP token, when not using `TT_TOKEN`. It's only sent to api.tarkovtracker.org. Ignored by git.
 - `.env`: server settings (port, password). Ignored by git; see `.env.example`.
-- `stash.json`: your stash counts. This is your data, so back it up if you care about it.
+- `stash.json`: your stash counts. This is your data, so back it up if you care about it. In Docker it's in the `tarkov-data` volume.
 - `cache/`: tarkov.dev game data, refreshed every 6 hours.
 
 ## Notes

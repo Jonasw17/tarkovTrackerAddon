@@ -1,0 +1,20 @@
+# Portainer: Stacks -> Add stack -> Repository
+#   Repository URL:  https://github.com/Jonasw17/tarkovTrackerAddon
+#   Compose path:    docker-compose.yml
+#   Environment variables: TT_TOKEN, RB_PASSWORD (and optionally PORT)
+services:
+  tarkov-tracker-addon:
+    build: .
+    image: tarkov-tracker-addon:latest
+    container_name: tarkov-tracker-addon
+    restart: unless-stopped
+    ports:
+      - "${PORT:-7777}:7777"
+    environment:
+      TT_TOKEN: ${TT_TOKEN:?set TT_TOKEN to your PVP_ token}
+      RB_PASSWORD: ${RB_PASSWORD:-}
+    volumes:
+      - tarkov-data:/data
+
+volumes:
+  tarkov-data:
