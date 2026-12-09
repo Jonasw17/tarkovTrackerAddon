@@ -230,15 +230,19 @@ function briefingFor(gr) {
   // loot worth grabbing that spawns loose on this map
   const spawns = new Map();
   for (const m of gr.maps) for (const [id, n] of Object.entries(m.loose)) spawns.set(id, (spawns.get(id) || 0) + n);
+  // Grouped: quests you're doing > hideout > Kappa > other quests. An item lands in
+  // the first group it's needed for; within a group, found-in-raid items come first.
+  const groupOf = n => n.kind === 'hideout' ? 1 : n.now ? 0 : n.kappa ? 2 : 3;
   const loot = [];
   for (const [id, n] of spawns) {
     if (CURRENCY.has(id) || !M.needs.has(id)) continue;
-    const list = M.needs.get(id);
+    const list = [...M.needs.get(id)].sort((a, b) => groupOf(a) - groupOf(b) || b.now - a.now);
+    const group = groupOf(list[0]);
+    const mine = list.filter(x => groupOf(x) === group);
     const left = list.reduce((a, x) => a + x.left, 0);
-    const now = list.some(x => x.now), fir = list.some(x => x.fir), kappa = list.some(x => x.kappa);
-    loot.push({ id, spawns: n, left, now, fir, kappa, list });
+    loot.push({ id, spawns: n, left, group, fir: mine.some(x => x.fir), next: group === 1 && mine.some(x => x.now), list });
   }
-  loot.sort((a, b) => (b.now - a.now) || (b.list.length - a.list.length) || (b.spawns - a.spawns));
+  loot.sort((a, b) => a.group - b.group || b.fir - a.fir || b.next - a.next || (b.list.length - a.list.length) || (b.spawns - a.spawns));
   return { tasks, anywhere, bring: [...bring.values()].sort((a, b) => b.isKey - a.isKey), loot };
 }
 
@@ -273,6 +277,13 @@ function listMore(key, rows, limit, render) {
   return shown.map(render).join('') + (rows.length > limit
     ? `</ul><button class="more" data-expand="${key}">${open ? 'Show less' : `Show all ${rows.length}`}</button><ul class="items">` : '');
 }
+
+const LOOT_GROUPS = [
+  activeOnly => activeOnly ? 'For your active quests' : 'For quests you can do now',
+  () => 'For the hideout',
+  () => 'For Kappa quests',
+  () => 'For other quests later',
+];
 
 function renderBriefing() {
   const groups = mapGroups();
@@ -309,12 +320,16 @@ function renderBriefing() {
           : '<div class="empty">No keys or quest gear needed for these tasks.</div>'}
       </section>
       <section class="panel"><h2>Keep an eye out <span class="count">${b.loot.length}</span><span class="hint">loose spawns here you still need</span></h2>
-        ${b.loot.length ? `<ul class="items">${listMore('loot-' + gr.slug, b.loot, 12, x => { const it = itemOf(x.id);
+        ${b.loot.length ? LOOT_GROUPS.map((name, g) => {
+          const rows = b.loot.filter(x => x.group === g);
+          if (!rows.length) return '';
+          return `<div class="grp">${name(M.anyActive && S.scope !== 'all')} <span class="count">${rows.length}</span></div>
+          <ul class="items">${listMore(`loot-${gr.slug}-${g}`, rows, 6, x => { const it = itemOf(x.id);
           const why = x.list.map(n => n.label + (n.left > 1 ? ` ×${n.left}` : '')).join(', ');
           return `<li>${icon(it)}<div class="body"><a class="nm" href="${esc(it.link || '#')}" target="_blank" rel="noopener">${esc(it.name)}</a>
             <span class="why" title="${esc(why)}">${esc(why)}</span></div>
-            <div class="side"><span class="qty">×${x.left}</span><span class="tags">${x.fir ? '<span class="tag fir">FIR</span>' : ''}${x.now ? '<span class="tag now">now</span>' : ''}</span></div></li>`; })}</ul>`
-          : '<div class="empty">None of the items you need show up as loose loot here.</div>'}
+            <div class="side"><span class="qty">×${x.left}</span><span class="tags">${x.fir ? '<span class="tag fir">FIR</span>' : ''}${x.next ? '<span class="tag now" title="Needed for a station&#39;s next level">next level</span>' : ''}</span></div></li>`; })}</ul>`;
+        }).join('') : '<div class="empty">None of the items you need show up as loose loot here.</div>'}
       </section>
     </div>
   </div>`;

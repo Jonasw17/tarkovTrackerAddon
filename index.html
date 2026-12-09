@@ -94,6 +94,10 @@
   .items .qty { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 16px; white-space: nowrap; }
   .items .side { text-align: right; flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .items .sub { font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .grp { padding: 9px 14px 7px; background: var(--panel2); border-bottom: 1px solid var(--line); border-top: 1px solid var(--line);
+    font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .panel > h2 + .grp { border-top: 0; }
+  .grp .count { color: var(--muted); margin-left: 4px; }
   .more { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); padding: 9px; font-size: 13.5px; }
   .more:hover { color: var(--text); background: var(--panel2); }
 
