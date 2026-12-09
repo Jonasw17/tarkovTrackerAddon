@@ -26,7 +26,7 @@ async function api(url, opts = {}) {
 }
 const mine = k => k + '.' + ((S.me && S.me.id) || 'x'); // localStorage key for this player
 const S = { me: null, game: null, prog: null, fetchedAt: 0, progErr: null, remaining: null,
-  tab: store.get('tab', 'briefing'), map: store.get('map', 'customs'), hideFilter: store.get('hideFilter', 'all'),
+  tab: ['briefing', 'hideout', 'stash'].includes(location.hash.slice(1)) ? location.hash.slice(1) : store.get('tab', 'briefing'), map: store.get('map', 'customs'), hideFilter: store.get('hideFilter', 'all'),
   scope: store.get('scope', 'active'), expand: {}, stash: null, stashQuery: '', pendingRender: false };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n);
@@ -732,7 +732,7 @@ document.addEventListener('click', async e => {
   }
   if (t.id === 'seed') { seedFromTicks(); return; }
   if (t.dataset.scope) { S.scope = t.dataset.scope; store.set('scope', S.scope); buildModel(); render(); return; }
-  if (t.dataset.tab) { e.preventDefault(); S.tab = t.dataset.tab; store.set('tab', S.tab); scrollTo(0, 0); render(); }
+  if (t.dataset.tab) { e.preventDefault(); S.tab = t.dataset.tab; store.set('tab', S.tab); history.replaceState(null, '', '#' + S.tab); scrollTo(0, 0); render(); }
   else if (t.dataset.map) { S.map = t.dataset.map; store.set('map', S.map); render(); }
   else if (t.dataset.expand) { S.expand[t.dataset.expand] = !S.expand[t.dataset.expand]; render(); }
   else if (t.dataset.hfilter) { S.hideFilter = t.dataset.hfilter; store.set('hideFilter', S.hideFilter); render(); }

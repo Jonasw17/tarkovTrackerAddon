@@ -2,14 +2,16 @@
 #   Repository URL:  https://github.com/Jonasw17/tarkovTrackerAddon
 #   Compose path:    docker-compose.yml
 #   Environment variables: see README ("Settings"). The important ones:
-#     shared with friends:  INVITE_CODE, TRUST_PROXY=true, BIND_ADDRESS=127.0.0.1
+#     shared with friends:  INVITE_CODE, TRUST_PROXY=true
+#                           (+ BIND_ADDRESS=127.0.0.1 if nginx runs on this host outside Docker)
 #     just you:             TT_TOKEN (and RB_PASSWORD)
-# This file builds the image from the repo. To use the ready-made image instead,
-# see docker-compose.image.yml.
+# Uses the image GitHub builds from this repo on every push (pull_policy: always
+# means a redeploy always fetches the newest one). To build it yourself instead:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 services:
   tarkov-tracker-addon:
-    build: .
-    image: tarkov-tracker-addon:latest
+    image: ghcr.io/jonasw17/tarkovtrackeraddon:latest
+    pull_policy: always
     container_name: tarkov-tracker-addon
     restart: unless-stopped
     ports:

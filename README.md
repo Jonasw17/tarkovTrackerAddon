@@ -28,7 +28,7 @@ In shared mode a player's token stays in an HttpOnly cookie in their own browser
 - **Environment variables:**
   - `INVITE_CODE` = a code you give your friends (several codes: `code1,code2`)
   - `TRUST_PROXY` = `true` (it's behind nginx)
-  - `BIND_ADDRESS` = `127.0.0.1` (only nginx on this server can reach it; see below if nginx runs in Docker)
+  - `BIND_ADDRESS` = `127.0.0.1`, but only if nginx runs directly on this server (not in Docker, and not Nginx Proxy Manager forwarding to the server's IP)
   - leave `TT_TOKEN` and `RB_PASSWORD` **empty**
   - optional: `MAX_USERS` (default 50), `REQUIRE_READ_ONLY=true` to refuse tokens that can also change progress
 
@@ -45,13 +45,16 @@ sudo nano /etc/nginx/sites-available/tarkov-tracker-addon.conf   # set your doma
 sudo ln -s /etc/nginx/sites-available/tarkov-tracker-addon.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 ```
-If **nginx runs in Docker** too, `127.0.0.1` means the nginx container itself. Either put both containers on the same Docker network and use `proxy_pass http://tarkov-tracker-addon:7777;`, or leave `BIND_ADDRESS` at its default and proxy to the server's LAN IP. With **Nginx Proxy Manager**, add a proxy host that points at the server's IP and port 7777, with SSL on.
+If **nginx runs in Docker** too, `127.0.0.1` means the nginx container itself. Either put both containers on the same Docker network and use `proxy_pass http://tarkov-tracker-addon:7777;`, or leave `BIND_ADDRESS` at its default and proxy to the server's LAN IP. With **Nginx Proxy Manager**: add a proxy host for your domain that forwards to the server's IP, port 7777 (leave `BIND_ADDRESS` unset).
+- *Details:* Block Common Exploits on, **Cache Assets off** (otherwise browsers can keep an old `app.js` after an update), Websockets off.
+- *SSL:* your certificate, Force SSL and HTTP/2 on. Set Cloudflare's SSL mode to Full (strict), or Force SSL loops.
+- *Advanced (gear icon):* paste the output of `sh deploy/nginx/cloudflare-realip.sh -` (the `set_real_ip_from` lines and `real_ip_header CF-Connecting-IP;`), so the app sees visitors' real IPs.
 
 **4. Invite your friends.** Send them the link and the invite code. On the sign-in page they paste a TarkovTracker token. Tell them to make a **read-only** token for it (see "Tokens"). The invite code is only asked the first time; after that their token is enough.
 
 **5. Looking after it.**
 - Start, stop and restart it from Portainer like any other container. It comes back after a reboot unless you stopped it.
-- **Updating:** push to GitHub, then **Pull and redeploy** the stack.
+- **Updating:** after a push, GitHub builds a new image (a few minutes; see the repo's Actions tab). Then **Pull and redeploy** the stack, with *Re-pull image* switched on.
 - **Who has signed up:** `docker exec tarkov-tracker-addon ls /data/users` (one file per player and game mode; each file also holds the player's display name).
 - **Removing a player:** delete their file in `/data/users`. They're signed out and need an invite code again.
 - **Changing the invite code** only affects new sign-ups.
@@ -63,11 +66,11 @@ If **nginx runs in Docker** too, `127.0.0.1` means the nginx container itself. E
 
 Anyone can run their own copy with Docker. The image is published to GitHub's registry:
 ```sh
-TT_TOKEN=PVP_yourtoken docker compose -f docker-compose.image.yml up -d
+TT_TOKEN=PVP_yourtoken docker compose up -d
 ```
-Then open `http://<server-ip>:7777`. In Portainer, paste `docker-compose.image.yml` into **Stacks → Add stack → Web editor** and set `TT_TOKEN` (and `RB_PASSWORD` if others on your network shouldn't see it). Leave `TT_TOKEN` empty to run it in shared mode for your own group, as above.
+Then open `http://<server-ip>:7777`. In Portainer, paste `docker-compose.yml` into **Stacks → Add stack → Web editor** and set `TT_TOKEN` (and `RB_PASSWORD` if others on your network shouldn't see it). Leave `TT_TOKEN` empty to run it in shared mode for your own group, as above.
 
-You can also build it yourself: `TT_TOKEN=PVP_... docker compose up -d --build`.
+To build the image yourself instead: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
 
 ## Run it on your PC
 Double-click `start.bat` (needs Node.js 18+). It opens http://localhost:7777. Put your token in `token.txt` for single-player mode, or leave it out and sign in on the page.
